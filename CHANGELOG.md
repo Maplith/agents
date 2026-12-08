@@ -6,6 +6,33 @@ follows [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-08
+
+### Added
+
+- Each release carries `maplith-skill.zip`: the plugin's skill as one file, for
+  people who add it to Claude by hand (Settings → Capabilities → Skills). It
+  is built from the skill in the repository, which no longer keeps a copy of
+  the zip in the plugin folder. The release has its checksum
+  (`maplith-skill.zip.sha256`), and the build attestation names the zip as
+  well as the tarball.
+- The plugin's manifest gives a directory its listing: an icon, and links to
+  the guide, support, the privacy policy and the terms.
+- The Postgres extractor says, per table and in plain words, when row
+  security hides rows from its role (the table may come out empty or
+  partial), and records it in the hidden catalog. It warns and runs; it never
+  refuses for this.
+
+### Changed
+
+- `maplith setup` tells a person who was invited to a workspace to sign in
+  with the address the invite went to.
+- The plugin for Claude Code and Codex (0.3.5) starts this version, declares
+  the hosts it reaches (`app.maplith.com`, `maplith.com` and
+  `registry.npmjs.org`), and its skill follows Maplith's current tools: one
+  entry call that answers in pages, the current page names, and who approves
+  a drafted playbook.
+
 ## [1.2.0] - 2026-11-08
 
 The first stable release of the package `maplith` (Maplith Bridge). It is
@@ -162,7 +189,8 @@ The first public release candidate.
 The first version: the read-only MCP server (`serve`), the PostgreSQL
 extractor (`extract postgres`), and `rotate-token`.
 
-[Unreleased]: https://github.com/Maplith/agents/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Maplith/agents/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Maplith/agents/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Maplith/agents/releases/tag/v1.2.0
 [1.2.0-rc.1]: https://github.com/Maplith/agents/releases/tag/v1.2.0-rc.1
 [1.1.0-rc.1]: https://github.com/Maplith/agents/releases/tag/v1.1.0-rc.1

@@ -1,6 +1,6 @@
 {
   "name": "maplith",
-  "version": "0.3.3",
+  "version": "0.3.5",
   "description": "Maplith for your coding agent: the map of your company's systems, rules and signals over Maplith's MCP server (you sign in; nothing is pasted), Maplith Bridge to share a local folder of data files read-only, and a skill that says when and how to use them.",
   "author": {
     "name": "Maplith",
@@ -9,7 +9,11 @@
   "homepage": "https://maplith.com/docs/own-agent",
   "repository": "https://github.com/Maplith/agents",
   "license": "Apache-2.0",
+  "icon": "./icon.png",
+  "documentationUrl": "https://maplith.com/docs/own-agent",
+  "supportUrl": "https://maplith.com/support",
   "privacyPolicyUrl": "https://maplith.com/privacy",
+  "termsOfServiceUrl": "https://maplith.com/terms",
   "keywords": [
     "maplith",
     "mcp",
@@ -17,6 +21,9 @@
     "ontology",
     "signals"
   ],
+  "network": {
+    "hosts": ["app.maplith.com", "maplith.com", "registry.npmjs.org"]
+  },
   "mcpServers": {
     "maplith": {
       "type": "http",
@@ -25,7 +32,7 @@
     "maplith-bridge": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "maplith@1.2.0", "bridge", "stdio"],
+      "args": ["-y", "maplith@1.3.0", "bridge", "stdio"],
       "env": {
         "EXPORT_DIR": "${MAPLITH_BRIDGE_DIR:-}"
       }
