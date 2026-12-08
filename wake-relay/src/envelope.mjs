@@ -43,21 +43,20 @@ export function parseEnvelope(raw) {
     if (!s || typeof s !== 'object') return null;
     if (typeof s.id !== 'string' || !UUID.test(s.id) || typeof s.kind !== 'string' || !KIND.test(s.kind)) return null;
     if (!SEVERITIES.has(s.severity) || !Number.isInteger(s.episode) || s.episode < 1) return null;
-    signals.push({ id: s.id, episode: s.episode, kind: s.kind });
+    signals.push({ id: s.id, episode: s.episode });
   }
   return { type: e.type, deliveryId: e.delivery_id, signals, more: e.more, heldBack };
 }
 
-/** The work a wake-up asks for, as `{ id, key, kind }` entries: `id` is the
- *  signal to work, `key` what makes it the same work again (a signal's id and
- *  episode: a new episode is new work), `kind` the signal's kind. A person's
- *  decision names the signal it was about, if any, keyed by the request, with
- *  no kind. */
+/** The work a wake-up asks for, as `{ id, key }` entries: `id` is the signal
+ *  to work, `key` what makes it the same work again (a signal's id and episode:
+ *  a new episode is new work). A person's decision names the signal it was
+ *  about, if any, keyed by the request. */
 export function workOf(env) {
   if (env.type === 'approval.decided') {
     return env.approval.signalId ? [{ id: env.approval.signalId, key: `approval:${env.approval.requestId}` }] : [];
   }
-  return env.signals.map((s) => ({ id: s.id, key: `${s.id}:${s.episode}`, kind: s.kind }));
+  return env.signals.map((s) => ({ id: s.id, key: `${s.id}:${s.episode}` }));
 }
 
 /** How many more signals there are than the work names: what the wake-up says

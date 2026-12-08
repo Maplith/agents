@@ -156,17 +156,3 @@ test('a line about to be logged loses every secret, becomes one line and stays s
   assert.match(line, /^failed with \[redacted\] and \[redacted\] then \[redacted\] x+$/);
   assert.equal(line.length <= 300, true);
 });
-
-test('one session per signal is opt-in: unset is none, set it lists signal kinds, from the file or the environment', () => {
-  const ma = { agent_id: 'agent_ABC123', environment_id: 'env_ABC123', max_cost_usd_cents: 100 };
-  const menv = { MAPLITH_WAKE_SECRET: SECRET, ANTHROPIC_API_KEY: 'sk-test-agents-key-0123456789' };
-  const none = loadConfig({ file: file({ adapter: 'managed-agents', managed_agents: ma }), env: menv });
-  assert.equal(none.ok, true, problems(none).join('; '));
-  assert.deepEqual(none.config.managedAgents.session_per_signal_kinds, []);
-  const set = loadConfig({ file: file({ adapter: 'managed-agents', managed_agents: { ...ma, session_per_signal_kinds: ['support_case_opened'] } }), env: menv });
-  assert.deepEqual(set.config.managedAgents.session_per_signal_kinds, ['support_case_opened']);
-  const fromEnv = loadConfig({ file: file({ adapter: 'managed-agents', managed_agents: ma }), env: { ...menv, RELAY_MANAGED_AGENTS_SESSION_PER_SIGNAL_KINDS: 'support_case_opened,thread_started' } });
-  assert.deepEqual(fromEnv.config.managedAgents.session_per_signal_kinds, ['support_case_opened', 'thread_started']);
-  const bad = loadConfig({ file: file({ adapter: 'managed-agents', managed_agents: { ...ma, session_per_signal_kinds: ['Not A Kind'] } }), env: menv });
-  assert.match(problems(bad).join('; '), /session_per_signal_kinds must be signal kinds/);
-});

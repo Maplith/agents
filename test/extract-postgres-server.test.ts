@@ -223,68 +223,6 @@ describe.skipIf(!ADMIN_URL)('the extractor against a real PostgreSQL server', ()
     expect(r.stdout.at(-1)).toBe('OK: the role is read-only and can read 4 tables. Nothing was written.');
   });
 
-  describe('row security', () => {
-    it('says which tables the role cannot pass and which may come out partial, in the log and the hidden catalog only', async () => {
-      await sql(`
-        CREATE SCHEMA rls;
-        CREATE TABLE rls.plain (id int PRIMARY KEY);
-        CREATE TABLE rls.hidden (id int PRIMARY KEY, v text);
-        CREATE TABLE rls.partial (id int PRIMARY KEY);
-        INSERT INTO rls.hidden VALUES (1, 'cellvalue-rls');
-        ALTER TABLE rls.hidden ENABLE ROW LEVEL SECURITY;
-        ALTER TABLE rls.partial ENABLE ROW LEVEL SECURITY;
-      `);
-      await role('mx_rls', 'CREATE ROLE mx_rls_group NOLOGIN; GRANT mx_rls_group TO mx_rls; GRANT USAGE ON SCHEMA rls TO mx_rls; GRANT SELECT ON ALL TABLES IN SCHEMA rls TO mx_rls; CREATE POLICY p ON rls.partial FOR SELECT TO mx_rls_group USING (id < 10);', 'NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS');
-      const r = await cli('mx_rls');
-      expect(r.code).toBe(0);
-      expect(r.stdout.filter((l) => l.startsWith('row security:'))).toEqual([
-        'row security: 1 table has row security that hides its rows from this role, so it may come out empty: rls.hidden. Add a permissive policy that lets this role read the rows: CREATE POLICY … ON <table> FOR SELECT TO mx_rls USING (…).',
-        'row security: 1 table has row security with a policy that applies to this role, so it may come out partial: rls.partial. Check that the policy lets the role see every row.',
-      ]);
-      expect(r.files['rls/hidden.csv']).toBe('id,v\n');
-      const catalog = JSON.parse(r.files[CATALOG_FILE]);
-      expect(Object.fromEntries(catalog.tables.filter((t: { schema: string }) => t.schema === 'rls').map((t: { name: string; row_security: string }) => [t.name, t.row_security]))).toEqual({ hidden: 'blocked', partial: 'policy', plain: 'none' });
-      expect(r.files['rls/maplith-schema.json']).not.toMatch(/row_security/);
-      expect(r.stdout.join('\n')).not.toMatch(/cellvalue/i);
-      // A role with no row security in its reach hears nothing.
-      const q = await cli('mx_export', ['--check']);
-      expect(q.stdout.filter((l) => l.startsWith('row security:'))).toEqual([]);
-    });
-
-    it('a policy of a group the role does not inherit does not admit it: NOINHERIT, and WITH INHERIT FALSE from PostgreSQL 16', async () => {
-      await sql(`CREATE TABLE rls.ni (id int PRIMARY KEY); INSERT INTO rls.ni VALUES (1); ALTER TABLE rls.ni ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON rls.ni FOR SELECT TO mx_rls_group USING (true);
-        GRANT SELECT ON rls.ni TO mx_rls;`);
-      // mx_rls inherits mx_rls_group: the policy admits it.
-      expect((await cli('mx_rls')).files[CATALOG_FILE]).toMatch(/"name": "ni"[\s\S]*?"row_security": "policy"/);
-      const cases = [{ name: 'mx_rls_ni', attrs: 'NOINHERIT', grant: 'GRANT mx_rls_group TO mx_rls_ni' }];
-      if (version >= 160000) cases.push({ name: 'mx_rls_inh', attrs: '', grant: 'GRANT mx_rls_group TO mx_rls_inh WITH INHERIT FALSE' });
-      for (const c of cases) {
-        await role(c.name, `${c.grant}; GRANT USAGE ON SCHEMA rls TO ${c.name}; GRANT SELECT ON rls.ni TO ${c.name};`, `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS ${c.attrs}`);
-        const r = await cli(c.name);
-        expect(r.code).toBe(0);
-        expect(r.files['rls/ni.csv']).toBe('id\n');
-        const t = JSON.parse(r.files[CATALOG_FILE]).tables.find((x: { name: string }) => x.name === 'ni');
-        expect(t.row_security).toBe('blocked');
-      }
-    });
-
-    it('a permissive and a restrictive policy together are partial; a partitioned table with row security is flagged', async () => {
-      await sql(`CREATE TABLE rls.both (id int PRIMARY KEY); ALTER TABLE rls.both ENABLE ROW LEVEL SECURITY;
-        CREATE POLICY p ON rls.both FOR SELECT TO mx_rls USING (true); CREATE POLICY r ON rls.both AS RESTRICTIVE FOR SELECT TO mx_rls USING (id < 5);
-        CREATE TABLE rls.parted (id int) PARTITION BY RANGE (id); CREATE TABLE rls.parted_1 PARTITION OF rls.parted FOR VALUES FROM (0) TO (100);
-        ALTER TABLE rls.parted ENABLE ROW LEVEL SECURITY; GRANT SELECT ON rls.both, rls.parted TO mx_rls;`);
-      const cat = JSON.parse((await cli('mx_rls')).files[CATALOG_FILE]);
-      const flag = (n: string) => cat.tables.find((x: { name: string }) => x.name === n).row_security;
-      expect(flag('both')).toBe('policy');
-      expect(flag('parted')).toBe('blocked');
-    });
-
-    it('refuses BYPASSRLS as before', async () => {
-      await role('mx_bypass', '', 'NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS');
-      expect((await cli('mx_bypass')).code).toBe(1);
-    });
-  });
-
   describe('determinism', () => {
     it('writes the cells as COPY does, and two runs write the same bytes', async () => {
       const a = await cli('mx_export');

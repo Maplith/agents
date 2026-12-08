@@ -237,7 +237,7 @@ export const TIMEOUT_SQL = "SELECT set_config('statement_timeout', $1, false) AS
 export const BEGIN_SQL = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
 export const END_SQL = 'ROLLBACK';
 export const SESSION_INFO_SQL =
-  "SELECT current_setting('transaction_read_only') AS read_only, current_setting('server_version_num') AS version, current_database()::text AS database, current_user::text AS role";
+  "SELECT current_setting('transaction_read_only') AS read_only, current_setting('server_version_num') AS version, current_database()::text AS database";
 
 /** Whether the role may read what the database's identity is made of (the
  *  server's system identifier, its timeline and its statistics' last reset),
@@ -446,33 +446,11 @@ ORDER BY 1`;
  *  of. Partitions are read through their parent; foreign tables are not read
  *  (a read there runs on another server). System schemas are left out.
  *  `xmin` and `natts` (the attribute numbers the relation has given out,
- *  dropped columns included) go to the hidden catalog only (historyGoneBack).
- *  `row_security` is a flag, never a row: 'none' (row security is off, or the
- *  role is let past it: it owns the table without FORCE, or holds BYPASSRLS),
- *  'policy' (it is on and a permissive SELECT policy applies to the role, so the
- *  rows may be partial) or 'blocked' (it is on and no policy admits the role, so
- *  the table reads as empty). A policy applies through the privileges the role
- *  HAS (USAGE, inheritance), not through bare membership: a NOINHERIT login, or
- *  a grant WITH INHERIT FALSE (PostgreSQL 16+), reads 0 rows through its
- *  group's policy (proved on 14 and 18). A security_invoker view (PostgreSQL
- *  15+) is reported 'none' though its underlying tables' row security applies
- *  to it; those tables are flagged on their own. */
+ *  dropped columns included) go to the hidden catalog only (historyGoneBack). */
 export const TABLES_SQL = `SELECT c.oid::text AS oid, n.nspname::text AS schema, c.relname::text AS name, c.relkind::text AS kind,
   CASE WHEN c.relkind IN ('r', 'p', 'm') AND c.reltuples >= 0 THEN c.reltuples::float8 END AS estimated_rows,
-  c.xmin::text AS xmin, c.relnatts::int AS natts,
-  -- The owner / BYPASSRLS / superuser branch below cannot fire in a run that
-  -- gets this far: the role check refuses all three first. It keeps the flag true.
-  CASE
-    WHEN c.relkind NOT IN ('r', 'p') OR NOT c.relrowsecurity THEN 'none'
-    WHEN (c.relowner = r.oid AND NOT c.relforcerowsecurity) OR r.rolbypassrls OR r.rolsuper THEN 'none'
-    WHEN EXISTS (
-      SELECT 1 FROM pg_policy p
-      WHERE p.polrelid = c.oid AND p.polpermissive AND p.polcmd IN ('*', 'r')
-        AND (0 = ANY (p.polroles) OR EXISTS (SELECT 1 FROM unnest(p.polroles) AS pr(oid) WHERE pg_has_role(current_user, pr.oid, 'USAGE')))
-    ) THEN 'policy'
-    ELSE 'blocked'
-  END AS row_security
-FROM pg_class c JOIN pg_roles r ON r.rolname = current_user JOIN pg_namespace n ON n.oid = c.relnamespace
+  c.xmin::text AS xmin, c.relnatts::int AS natts
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p', 'v', 'm') AND NOT c.relispartition
   AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp\\_%'
   AND has_schema_privilege(n.oid, 'USAGE') AND has_any_column_privilege(c.oid, 'SELECT')
@@ -533,8 +511,6 @@ export interface CatalogColumn {
   xmin: string;
 }
 
-export type RowSecurity = 'none' | 'blocked' | 'policy';
-
 export interface CatalogTable {
   schema: string;
   name: string;
@@ -546,10 +522,6 @@ export interface CatalogTable {
    *  dropped columns included. It never goes down while the database's
    *  history goes on. Hidden catalog only. */
   natts: number;
-  /** Whether row security hides rows of this table from the role: 'none',
-   *  'policy' (a policy applies: the rows may be partial) or 'blocked' (no
-   *  policy admits the role: the table reads as empty). Hidden catalog only. */
-  row_security: RowSecurity;
   kind: 'table' | 'partitioned table' | 'view' | 'materialized view';
   /** The CSV this table was written to, relative to the served folder. */
   file: string;
@@ -906,23 +878,6 @@ export interface ExtractResult {
   warnings: Finding[];
 }
 
-/** Plain-words warnings for tables whose row security hides rows from the
- *  role: names only, in the tables' own order. Never a refusal. */
-export function rowSecurityLines(tables: readonly CatalogTable[], role: string): string[] {
-  const who = /^[a-z_][a-z0-9_$]*$/.test(role) ? role : `"${printable(role).replace(/"/g, '""')}"`;
-  const names = (rs: RowSecurity) => tables.filter((t) => t.row_security === rs).map((t) => printable(`${t.schema}.${t.name}`));
-  const blocked = names('blocked');
-  const partial = names('policy');
-  const out: string[] = [];
-  if (blocked.length) {
-    out.push(`row security: ${blocked.length} table${blocked.length === 1 ? ' has' : 's have'} row security that hides ${blocked.length === 1 ? 'its' : 'their'} rows from this role, so ${blocked.length === 1 ? 'it' : 'they'} may come out empty: ${blocked.join(', ')}. Add a permissive policy that lets this role read the rows: CREATE POLICY … ON <table> FOR SELECT TO ${who} USING (…).`);
-  }
-  if (partial.length) {
-    out.push(`row security: ${partial.length} table${partial.length === 1 ? ' has' : 's have'} row security with a policy that applies to this role, so ${partial.length === 1 ? 'it' : 'they'} may come out partial: ${partial.join(', ')}. Check that the policy lets the role see every row.`);
-  }
-  return out;
-}
-
 /** One run: verify the role, read the catalog, write one CSV per table, then
  *  the hidden catalog, then remove the files of tables that are gone. Always
  *  ends the transaction (ROLLBACK: it never had anything to commit). */
@@ -1029,7 +984,6 @@ export async function extract(opts: ExtractOptions): Promise<ExtractResult> {
         relid: Number(oid),
         xmin: str(t.xmin),
         natts: Number(t.natts),
-        row_security: t.row_security === 'blocked' || t.row_security === 'policy' ? t.row_security : 'none',
         kind: KINDS[str(t.kind)] ?? 'table',
         file: files[ti],
         estimated_rows: num(t.estimated_rows),
@@ -1051,8 +1005,6 @@ export async function extract(opts: ExtractOptions): Promise<ExtractResult> {
       }
       tables.push(entry);
     }
-
-    for (const line of rowSecurityLines(tables, str(info?.role))) log(line);
 
     // The history's epoch: kept from the previous run of this folder while
     // the database's history went on from it, and a new one when it went

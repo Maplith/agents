@@ -88,7 +88,6 @@ the relay at start-up, with every problem listed.
 | `managed_agents.max_cost_usd_cents` | | The most one session may cost, in US cents (`100` is one dollar). No default: you set it. |
 | `managed_agents.daily_ceiling_usd_cents` | none | The most this relay's sessions may cost in a day. |
 | `managed_agents.kickoff` | a short default | The first words of the session, before the signal ids. |
-| `managed_agents.session_per_signal_kinds` | none | Signal kinds whose signal is one conversation, such as a ticket or a chat. For these, the relay keeps one session per signal, and a later wake-up for the same signal becomes a new turn of that session instead of a cold start. Comma separated in the environment. |
 
 ## What it does with a wake-up
 
@@ -111,19 +110,6 @@ For each `POST /wake`, in order:
 7. The start is made with the signal ids as its text: one id per line, and a last
    line `more: <n>` when there are signals the wake-up did not name. Nothing
    else is ever passed on.
-
-**One session per signal, if you choose it.** For a kind listed in
-`managed_agents.session_per_signal_kinds`, the first wake-up for a signal starts
-a session, and each later wake-up for the same signal goes into that session as
-a new turn, so your agent keeps what it already read and said. The relay raises
-the session's cost limit by one session's worth (`POST /v1/sessions/{id}`; a
-limit can only be set above what the session has already cost), then sends one
-`user.message` with the signal id (`POST /v1/sessions/{id}/events`). A session
-that is still running takes the message in order, after its current work. After
-20 minutes without a turn, after 12 turns, or once the session has ended, the
-next wake-up starts a fresh session. Such a signal always gets a start of its
-own, never shared with other signals. Leave the setting out and nothing
-changes: every start is a new session.
 
 What Maplith is told: `202` for a start, `200` for nothing to start or work that
 waits, `503` when Anthropic had a server error or did not answer (Maplith sends

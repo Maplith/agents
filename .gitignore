@@ -1,5 +1,5 @@
 node_modules/
-# Build output: the package tarball and the plugin's skill zip, both attached to a release.
+# The Bridge's build output; the plugin's skill zip in plugins/maplith/dist/ is committed.
 /dist/
 *.token
 *.tgz
