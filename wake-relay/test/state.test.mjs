@@ -147,18 +147,3 @@ test('work that waited longer than the dedupe window is dropped from the queue, 
   s.prune(1000 + HOUR_MS + 1);
   assert.deepEqual(s.pending.map((p) => p.id), [U(2)]);
 });
-
-test('work with a session of its own goes alone, and the rest batch without it', () => {
-  const s = new RelayState();
-  s.addPending([{ id: U(1), key: `${U(1)}:1`, kind: 'rule_fired' }, { id: U(2), key: `${U(2)}:1`, kind: 'support_case_opened' }, { id: U(3), key: `${U(3)}:1`, kind: 'rule_fired' }], 0, 1);
-  const own = (w) => w.kind === 'support_case_opened';
-  const first = s.peekBatchSplit(50, own);
-  assert.deepEqual(first.work.map((w) => w.id), [U(1), U(3)]);
-  s.commit(first, 2);
-  const second = s.peekBatchSplit(50, own);
-  assert.deepEqual(second, { work: [{ id: U(2), key: `${U(2)}:1`, kind: 'support_case_opened', at: 1 }], more: 0, own: true });
-  // Without such work it is peekBatch.
-  const t = new RelayState();
-  t.addPending([{ id: U(4), key: `${U(4)}:1`, kind: 'rule_fired' }], 2, 1);
-  assert.deepEqual(t.peekBatchSplit(50, own), t.peekBatch(50));
-});

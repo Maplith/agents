@@ -33,7 +33,6 @@ export const SCHEMA = {
     max_cost_usd_cents: 'integer',
     daily_ceiling_usd_cents: 'integer',
     kickoff: 'string',
-    session_per_signal_kinds: 'list',
   },
 };
 
@@ -159,15 +158,12 @@ export function loadConfig({ file = null, env = process.env } = {}) {
     if (m.daily_ceiling_usd_cents !== undefined && (m.daily_ceiling_usd_cents < (m.max_cost_usd_cents ?? 1))) problems.push('managed_agents.daily_ceiling_usd_cents must be at least one session\'s limit');
     const kickoff = m.kickoff ?? DEFAULT_KICKOFF;
     if (kickoff.length > 2000) problems.push('managed_agents.kickoff must be at most 2000 characters');
-    const ownKinds = m.session_per_signal_kinds ?? [];
-    if (ownKinds.length > 30 || !ownKinds.every((k) => /^[a-z][a-z_]{0,63}$/.test(k))) problems.push('managed_agents.session_per_signal_kinds must be signal kinds, at most 30');
     const key = String(env.ANTHROPIC_API_KEY ?? '').trim();
     if (!key) problems.push('ANTHROPIC_API_KEY is not set: it is the Claude API key of the workspace your agent lives in');
     else if (/\s/.test(key)) problems.push('ANTHROPIC_API_KEY must not contain spaces or line breaks');
     out.managedAgents = {
       agent_id: m.agent_id, agent_version: m.agent_version ?? null, environment_id: m.environment_id, vault_ids: m.vault_ids ?? [],
       max_cost_usd_cents: m.max_cost_usd_cents, daily_ceiling_usd_cents: m.daily_ceiling_usd_cents ?? null, kickoff,
-      session_per_signal_kinds: [...new Set(ownKinds)],
     };
     out.secrets.apiKey = key;
   }

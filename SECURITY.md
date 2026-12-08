@@ -38,9 +38,8 @@ why and agree a date with you.
 
 | Version | Supported |
 |---|---|
-| 1.3.x | Yes |
-| 1.2.x | Yes |
-| Earlier versions and release candidates | No: upgrade to 1.2 or later |
+| 1.0.x (including its release candidates) | Yes |
+| 0.x | No: upgrade to 1.0 |
 
 Only the newest release of a supported line gets fixes. Upgrade to it before
 you report, if you can.

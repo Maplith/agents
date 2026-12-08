@@ -8,7 +8,7 @@ const parse = (e) => parseEnvelope(JSON.stringify(e));
 test('reads the three shapes Maplith sends', () => {
   const raised = parse(envelope());
   assert.equal(raised.type, 'signals.raised');
-  assert.deepEqual(workOf(raised), [{ id: U(10), key: `${U(10)}:1`, kind: 'support_case_opened' }]);
+  assert.deepEqual(workOf(raised), [{ id: U(10), key: `${U(10)}:1` }]);
   assert.equal(parse(envelope({ type: 'test', signals: [], more: 0 })).type, 'test');
   const decided = parse(envelope({ type: 'approval.decided', signals: undefined, more: undefined, approval: { request_id: U(20), decision: 'approved', signal_id: U(10) } }));
   assert.equal(decided.type, 'approval.decided');

@@ -15,7 +15,7 @@ Allow about half an hour.
 ## Before you start
 
 - A Maplith workspace where you are an admin who sees the whole map, and in
-  which an agent's own page under **Sources › Agents** shows a **Wake-ups** section.
+  which **Settings → Agent keys** shows a **Wake-ups** section.
 - A helpdesk that Maplith reads, so that a new conversation raises a
   `support_case_opened` signal, and a connector for that helpdesk in Claude.
 - A Claude plan with routines. Routines are available on Pro, Max, Team and
@@ -43,7 +43,7 @@ and connects both, signing in with their own account for each.
 
 - **Maplith** asks which workspace the connection is for and what its key may
   do. Choose **Act with approval**: the routine needs to take a signal and to
-  record what it did. In Maplith, open **Sources › Agents**, find the key
+  record what it did. In Maplith, open **Settings → Agent keys**, find the key
   this connection made and set it to **Hand over only**, so that it can hand a
   signal to a person and can never close one.
 - **The helpdesk**: sign in with an account that has the fewest rights that
@@ -95,17 +95,17 @@ The relay's address for Maplith is `https://<where the relay runs>/wake`.
 
 ## 5. Make the wake-up in Maplith
 
-**Sources › Agents,** open the key from step 2, go to its **Wake-ups**
-section (`#wake-ups`) and add a wake-up:
+**Settings → Agent keys → Wake-ups,** choose the key from step 2 and add a
+wake-up:
 
 - **Address to call:** the relay's address from step 4, ending in `/wake`.
 - **Kinds of signal:** *A support case was opened in your helpdesk* (the kind
   `support_case_opened`).
 - **Also wake it when a person decides on one of its requests:** off. The
   routine only prepares drafts.
-- **Most wake-ups a day:** the number you allow. Nothing waits: a wake-up
-  goes out as soon as its signal is raised, and signals raised together
-  arrive in one wake-up.
+- **Wait to gather signals into one wake-up:** how long Maplith collects a
+  burst into one wake-up. Shorter is quicker; 60 seconds is the usual setting.
+- **Most wake-ups a day:** the number you allow.
 
 Save it and copy the **signing secret** at once: it is shown once. Put it into
 the relay as `MAPLITH_WAKE_SECRET`, replacing the placeholder, and restart the

@@ -9,13 +9,9 @@ For a security problem, do not open an issue: follow [SECURITY.md](SECURITY.md).
 - **Maplith Bridge**: the repository root (`bridge.ts`, `serve.ts`,
   `stdio.ts`, `extract-postgres.ts`, `glama-stdio.ts`, `test/`).
 - **The plugin for Claude Code and Codex**: `.claude-plugin/marketplace.json` and
-  `plugins/maplith/`. After a change, check the plugin with
-  `claude plugin validate plugins/maplith`, and raise its version in
-  `plugin.json` and the marketplace. The skill's zip is built for each
-  release (`node scripts/build-skill-zip.mjs`); it is not kept in the
-  repository. A change to `SKILL.md` therefore goes out with a package
-  release: until the next `v*` tag, the zip people download from the latest
-  release still holds the skill of the release before.
+  `plugins/maplith/`. After a change to the skill, rebuild its zip with
+  `node plugins/maplith/scripts/build-skill-zip.mjs`, and check the plugin
+  with `claude plugin validate plugins/maplith`.
 - **Maplith Wake**: `wake-relay/`, with `render.yaml` at the root because
   Render reads it there. It has no dependencies: `cd wake-relay && npm test`.
 
