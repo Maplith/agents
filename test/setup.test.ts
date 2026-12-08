@@ -158,3 +158,9 @@ describe('an EXPORT_DIR an agent did not expand', () => {
     for (const v of [undefined, '', '/srv/exports', './$HOME', 'data${X}', '${1BAD}', '$X']) expect(unexpanded(v), String(v)).toBe(false);
   });
 });
+
+describe('the invited person', () => {
+  it('the line the command prints tells an invited person which address to sign in with', () => {
+    expect(NO_ACCOUNT).toContain('Invited? Sign in with the address the invite went to.');
+  });
+});

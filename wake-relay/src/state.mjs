@@ -42,7 +42,7 @@ export class RelayState {
       for (const [k, v] of Object.entries(d.deliveries ?? {})) if (Number.isFinite(v)) this.deliveries.set(k, v);
       for (const [k, v] of Object.entries(d.fired ?? {})) if (Number.isFinite(v)) this.fired.set(k, v);
       this.fires = (Array.isArray(d.fires) ? d.fires : []).filter(Number.isFinite).sort((a, b) => a - b);
-      this.pending = (Array.isArray(d.pending) ? d.pending : []).filter((p) => p && typeof p.id === 'string' && typeof p.key === 'string').map((p) => ({ id: p.id, key: p.key, at: Number.isFinite(p.at) ? p.at : Date.now() }));
+      this.pending = (Array.isArray(d.pending) ? d.pending : []).filter((p) => p && typeof p.id === 'string' && typeof p.key === 'string').map((p) => ({ id: p.id, key: p.key, ...(typeof p.kind === 'string' ? { kind: p.kind } : {}), at: Number.isFinite(p.at) ? p.at : Date.now() }));
       this.more = Number.isInteger(d.more) && d.more > 0 ? d.more : 0;
       this.blockedUntil = Number.isFinite(d.blockedUntil) ? d.blockedUntil : 0;
     } catch (e) {
@@ -97,7 +97,7 @@ export class RelayState {
     for (const w of work) {
       if (have.has(w.key) || this.fired.has(w.key)) continue;
       have.add(w.key);
-      this.pending.push({ id: w.id, key: w.key, at: nowMs });
+      this.pending.push({ id: w.id, key: w.key, ...(typeof w.kind === 'string' ? { kind: w.kind } : {}), at: nowMs });
     }
     if (this.pending.length > this.maxPending) this.pending.splice(0, this.pending.length - this.maxPending);
     this.more += more;
@@ -111,6 +111,19 @@ export class RelayState {
     const batch = this.pending.slice(0, max);
     const last = batch.length === this.pending.length;
     return { work: batch, more: last ? this.more : 0 };
+  }
+
+  /** The next start's work when some work has a session of its own
+   *  (`own(entry)`, the managed-agents adapter's session_per_signal_kinds):
+   *  such an entry at the front goes alone; otherwise up to `max` of the
+   *  others, and an own entry further back waits for its own start. Without
+   *  any own entry this is peekBatch. */
+  peekBatchSplit(max, own) {
+    if (this.pending.length && own(this.pending[0])) return { work: [this.pending[0]], more: 0, own: true };
+    const rest = this.pending.filter((p) => !own(p));
+    if (rest.length === this.pending.length) return this.peekBatch(max);
+    const batch = rest.slice(0, max);
+    return { work: batch, more: 0 };
   }
 
   /** A start went through: its work is done, and what it mentioned of `more`. */

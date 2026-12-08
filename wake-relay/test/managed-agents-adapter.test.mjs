@@ -180,3 +180,92 @@ test('a listing too slow to finish while Maplith waits is a retry, and nothing i
     assert.ok(api.seen.length < 20, `${api.seen.length} pages read`);
   }, { cfg: { daily_ceiling_usd_cents: 200 }, listWithinMs: 150 });
 });
+
+// ------------------------------------------------ one session per signal (opt-in)
+
+const OWN = { cfg: { session_per_signal_kinds: ['support_case_opened'] } };
+const ticket = (n) => ({ ids: [U(70)], more: 0, refs: [`${U(70)}:${n}`], deliveryId: `wd_${U(80 + n)}`, own: true });
+
+/** A fake API that keeps sessions: create, read one, update one, send it events, list. */
+function keeper(sessions = []) {
+  return (call) => {
+    const one = /^\/v1\/sessions\/([A-Za-z0-9_]+)(\/events)?$/.exec(call.path);
+    if (call.method === 'POST' && call.path === '/v1/sessions') {
+      const s = { id: `sesn_${sessions.length + 1}`, status: 'running', usage: { list_cost: { amount: '0', currency: 'USD' } }, budget: call.body.budget, metadata: call.body.metadata };
+      sessions.push(s);
+      return { json: s };
+    }
+    if (call.method === 'GET' && call.path.startsWith('/v1/sessions?')) return { json: { data: [...sessions].reverse(), next_page: null } };
+    if (one) {
+      const s = sessions.find((x) => x.id === one[1]);
+      if (!s) return { status: 404, json: {} };
+      if (call.method === 'GET') return { json: s };
+      if (!one[2]) { Object.assign(s, { budget: call.body.budget, metadata: call.body.metadata }); return { json: s }; }
+      (s.events ??= []).push(...call.body.events);
+      return { json: { data: [] } };
+    }
+    return { status: 404, json: {} };
+  };
+}
+
+test('without session_per_signal_kinds nothing changes: every start is a new session', async () => {
+  const sessions = [];
+  await withApi(keeper(sessions), async (adapter, api) => {
+    assert.equal(adapter.ownsSession, undefined);
+    await adapter.fire(ticket(1));
+    await adapter.fire(ticket(2));
+    assert.equal(api.seen.filter((c) => c.method === 'POST' && c.path === '/v1/sessions').length, 2);
+    assert.equal(sessions[0].metadata.wake_conversation, undefined);
+  });
+});
+
+test('with it, a signal of a listed kind keeps one session: the next wake-up is a turn of it, its limit raised first', async () => {
+  const sessions = [];
+  await withApi(keeper(sessions), async (adapter, api) => {
+    assert.equal(adapter.ownsSession({ kind: 'support_case_opened' }), true);
+    assert.equal(adapter.ownsSession({ kind: 'rule_fired' }), false);
+    assert.equal(adapter.ownsSession({}), false);
+    assert.deepEqual(await adapter.fire(ticket(1)), { ok: true, session: 'sesn_1', turn: 1 });
+    assert.equal(sessions[0].metadata.wake_conversation, U(70));
+    assert.equal(sessions[0].metadata.wake_turns, '1');
+    Object.assign(sessions[0], { status: 'idle', usage: { list_cost: { amount: '30', currency: 'USD' } } });
+    const from = api.seen.length;
+    assert.deepEqual(await adapter.fire(ticket(2)), { ok: true, session: 'sesn_1', turn: 2 });
+    const after = api.seen.slice(from);
+    assert.equal(after.filter((c) => c.method === 'POST' && c.path === '/v1/sessions').length, 0);
+    const update = after.find((c) => c.method === 'POST' && c.path === '/v1/sessions/sesn_1');
+    assert.deepEqual(update.body.budget, { type: 'limit', max_list_cost: { amount: '130', currency: 'USD' } });
+    assert.equal(update.body.metadata.wake_turns, '2');
+    const events = after.find((c) => c.path === '/v1/sessions/sesn_1/events');
+    assert.ok(after.indexOf(update) < after.indexOf(events), 'the limit is raised before the turn is sent');
+    assert.equal(events.body.events[0].type, 'user.message');
+    assert.ok(events.body.events[0].content[0].text.endsWith(U(70)));
+    // Still running when the next one comes: the turn is sent all the same.
+    sessions[0].status = 'running';
+    assert.deepEqual(await adapter.fire(ticket(3)), { ok: true, session: 'sesn_1', turn: 3 });
+  }, OWN);
+});
+
+test('a kept session that ended starts afresh, and a restarted relay finds a live one from one read of the list', async () => {
+  const sessions = [];
+  await withApi(keeper(sessions), async (adapter) => {
+    await adapter.fire(ticket(1));
+    sessions[0].status = 'terminated';
+    assert.deepEqual(await adapter.fire(ticket(2)), { ok: true, session: 'sesn_2', turn: 1 });
+  }, OWN);
+  // A new process: its memory is empty, the list holds sesn_2 with one turn, a minute ago.
+  sessions[0].metadata.wake_turn_at = new Date(NOW - 5 * 60_000).toISOString();
+  sessions[1].status = 'idle';
+  sessions[1].metadata.wake_turn_at = new Date(NOW - 60_000).toISOString();
+  await withApi(keeper(sessions), async (adapter, api) => {
+    assert.deepEqual(await adapter.fire(ticket(3)), { ok: true, session: 'sesn_2', turn: 2 });
+    assert.equal(api.seen.filter((c) => c.method === 'GET' && c.path.startsWith('/v1/sessions?')).length, 1);
+    await adapter.fire(ticket(4));
+    assert.equal(api.seen.filter((c) => c.method === 'GET' && c.path.startsWith('/v1/sessions?')).length, 1, 'the list is read once, not on every wake-up');
+  }, OWN);
+  // Past the idle time: a fresh session.
+  sessions.forEach((x) => { x.metadata.wake_turn_at = new Date(NOW - 21 * 60_000).toISOString(); });
+  await withApi(keeper(sessions), async (adapter) => {
+    assert.equal((await adapter.fire(ticket(5))).turn, 1);
+  }, OWN);
+});

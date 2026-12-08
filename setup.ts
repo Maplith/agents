@@ -37,7 +37,10 @@ export type Run = (command: string, args: readonly string[]) => Promise<number |
 export const MARKETPLACE = 'Maplith/agents';
 export const PLUGIN = 'maplith@maplith';
 export const SERVER = 'maplith';
-export const NO_ACCOUNT = 'No account? You create one in the browser window that opens, and come straight back.';
+/** Printed before the browser opens. The second sentence is for a person a
+ *  workspace admin invited: signing in under another address does not open
+ *  the workspace they were invited to. */
+export const NO_ACCOUNT = 'No account? You create one in the browser window that opens, and come straight back. Invited? Sign in with the address the invite went to.';
 
 class SetupUsage extends Error {}
 
