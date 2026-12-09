@@ -94,10 +94,10 @@ export function createRelay({ adapter, state, alerter, maxFiresPerHour, paused =
           return failure(pre, t, trigger, started, session);
         }
       }
-      const batch = state.peekBatch(MAX_IDS);
+      const batch = adapter.ownsSession ? state.peekBatchSplit(MAX_IDS, (w) => adapter.ownsSession(w)) : state.peekBatch(MAX_IDS);
       const ids = batch.work.map((w) => w.id);
       state.recordFire(t);
-      const res = await adapter.fire({ text: idsText(ids, batch.more), ids, more: batch.more, refs: batch.work.map((w) => w.key), deliveryId });
+      const res = await adapter.fire({ text: idsText(ids, batch.more), ids, more: batch.more, refs: batch.work.map((w) => w.key), deliveryId, own: batch.own === true });
       if (!res.ok) return failure(res, t, trigger, started, session);
       state.commit(batch, t);
       state.save();
@@ -105,7 +105,7 @@ export function createRelay({ adapter, state, alerter, maxFiresPerHour, paused =
       timerRetries = 0;
       started += 1;
       session = res.session;
-      log(`${deliveryId}: started ${adapter.name}${res.session ? ` (${res.session})` : ''} for ${ids.length} signal${ids.length === 1 ? '' : 's'}`);
+      log(`${deliveryId}: ${res.turn > 1 ? `sent turn ${res.turn} to` : 'started'} ${adapter.name}${res.session ? ` (${res.session})` : ''} for ${ids.length} signal${ids.length === 1 ? '' : 's'}`);
     }
     return { kind: started ? 'started' : 'idle', started, session };
   }

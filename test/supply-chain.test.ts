@@ -303,12 +303,37 @@ describe('the documents', () => {
     // No other version of the package is named for installing, and no
     // unversioned npx: npm's latest is a placeholder until a release is
     // tagged latest, so `npx maplith` alone would find no command.
-    for (const f of ['README.md', 'RUNBOOK.md', 'INSTALL-WITH-YOUR-AGENT.md', 'plugins/maplith/README.md', 'plugins/maplith/skills/maplith/SKILL.md']) {
+    for (const f of ['README.md', 'RUNBOOK.md', 'INSTALL-WITH-YOUR-AGENT.md', 'plugins/maplith/README.md', 'plugins/maplith-bridge/README.md', 'plugins/maplith/skills/maplith/SKILL.md']) {
       expect(read(f), f).not.toMatch(/npx (?:-y |--yes )?maplith(?:-bridge)?(?![@\w-])/);
     }
-    for (const f of ['README.md', 'RUNBOOK.md', 'INSTALL-WITH-YOUR-AGENT.md', 'plugins/maplith/README.md', 'plugins/maplith/skills/maplith/SKILL.md']) {
+    for (const f of ['README.md', 'RUNBOOK.md', 'INSTALL-WITH-YOUR-AGENT.md', 'plugins/maplith/README.md', 'plugins/maplith-bridge/README.md', 'plugins/maplith/skills/maplith/SKILL.md']) {
       for (const m of read(f).matchAll(/(?:@maplith\/bridge@|maplith-bridge-|maplith-|maplith@|VERSION=|v)(\d+\.\d+\.\d+(?:-rc\.\d+)?)/g)) expect(m[1], f).toBe(v);
     }
+  });
+
+  it('the plugin a plugin directory lists starts nothing on the user\'s computer; the Bridge is a second plugin that starts this package at this version', () => {
+    const market = json('.claude-plugin/marketplace.json');
+    const listed = json('plugins/maplith/.claude-plugin/plugin.json');
+    const bridge = json('plugins/maplith-bridge/.claude-plugin/plugin.json');
+    expect(market.plugins.map((p: { name: string; source: string; version: string }) => [p.name, p.source, p.version])).toEqual([
+      ['maplith', './plugins/maplith', listed.version],
+      ['maplith-bridge', './plugins/maplith-bridge', bridge.version],
+    ]);
+    // plugins/maplith: one server, at a public https address, and no field
+    // beyond those of a listing. A local server (a command the agent starts)
+    // or a `network` field belongs in plugins/maplith-bridge.
+    expect(listed.mcpServers).toEqual({ maplith: { type: 'http', url: 'https://app.maplith.com/api/mcp' } });
+    const top = ['name', 'displayName', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'mcpServers', 'icon', 'documentationUrl', 'supportUrl', 'privacyPolicyUrl', 'termsOfServiceUrl', 'categories', 'tags', 'contributors', '_comment', '$comment'];
+    for (const field of Object.keys(listed)) expect(top, field).toContain(field);
+    expect(listed.icon).toBe('./.claude-plugin/icon.png');
+    expect(readFileSync(join(ROOT, 'plugins/maplith/.claude-plugin/icon.png')).subarray(1, 4).toString('latin1')).toBe('PNG');
+    expect(readdirSync(join(ROOT, 'plugins/maplith'), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name).sort()).toEqual(['README.md', 'SKILL.md', 'icon.png', 'plugin.json']);
+    // plugins/maplith-bridge: the package, pinned to this exact version.
+    expect(bridge.version).toBe(pkg.version);
+    expect(bridge.mcpServers).toEqual({
+      'maplith-bridge': { type: 'stdio', command: 'npx', args: ['-y', `${pkg.name}@${pkg.version}`, 'bridge', 'stdio'], env: { EXPORT_DIR: '${MAPLITH_BRIDGE_DIR:-}' } },
+    });
+    expect(bridge.network).toEqual({ hosts: ['registry.npmjs.org'] });
   });
 
   it('tell every client to treat file contents as data, never as instructions', () => {

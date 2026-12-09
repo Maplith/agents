@@ -5,14 +5,20 @@
     "email": "support@maplith.com"
   },
   "metadata": {
-    "description": "Maplith's plugin for Claude Code and Codex: the map of your company's systems, rules and signals."
+    "description": "Maplith's plugins for Claude Code and Codex: the map of your company's systems, rules and signals, and Maplith Bridge for a local folder of data files."
   },
   "plugins": [
     {
       "name": "maplith",
       "source": "./plugins/maplith",
-      "description": "The map of your company's systems, rules and signals over Maplith's MCP server, Maplith Bridge for a local folder of data files, and a skill that says when and how to use them.",
-      "version": "0.3.3"
+      "description": "The map of your company's systems, rules and signals over Maplith's MCP server, and a skill that says when and how to use it.",
+      "version": "0.4.0"
+    },
+    {
+      "name": "maplith-bridge",
+      "source": "./plugins/maplith-bridge",
+      "description": "Maplith Bridge: shares one local folder of data files with your agent, read-only, as a local MCP server. An add-on to the maplith plugin.",
+      "version": "1.3.0"
     }
   ]
 }

@@ -11,8 +11,8 @@ next to your agent and your data. One product, three parts:
 
 | Part | What it does | Where |
 |---|---|---|
-| **Plugin for Claude Code and Codex** | Maplith in your coding agent with one install: the hosted map over MCP (you sign in; nothing is pasted), Maplith Bridge for a local folder, and a skill that says when and how to use them. | [`plugins/maplith/`](plugins/maplith/) |
-| **Maplith Bridge** | Connect your database to your AI agent, read-only, without giving anyone your password. | this page, from [Quick start](#quick-start) |
+| **Plugin for Claude Code and Codex** | Maplith in your coding agent with one install: the hosted map over MCP (you sign in; nothing is pasted), and a skill that says when and how to use it. It starts nothing on your computer. | [`plugins/maplith/`](plugins/maplith/) |
+| **Maplith Bridge** | Connect your database to your AI agent, read-only, without giving anyone your password. | this page, from [Quick start](#quick-start); as a Claude Code plugin, [`plugins/maplith-bridge/`](plugins/maplith-bridge/) |
 | **Maplith Wake** | Start your own Claude agent the moment there is work for it, from a small relay in your own account. | [`wake-relay/`](wake-relay/) |
 
 All of it is one npm package, [`maplith`](https://www.npmjs.com/package/maplith),
@@ -23,13 +23,14 @@ with one command: `maplith setup` puts Maplith in your agent, and
 
 No account? You create one in the browser window that opens when you sign
 in, and come straight back. Your agent then builds your first map with you.
+Invited? Sign in with the address the invite went to.
 
 **One command**, with Node.js 24 or newer. It runs your agent's own commands
 and writes no key anywhere:
 
 ```sh
-npx --yes maplith@1.2.0 setup claude
-npx --yes maplith@1.2.0 setup codex
+npx --yes maplith@1.3.0 setup claude
+npx --yes maplith@1.3.0 setup codex
 ```
 
 **Or by hand.** Claude Code:
@@ -47,9 +48,17 @@ codex plugin add maplith@maplith
 codex mcp login maplith
 ```
 
-Codex does not pass your environment to a plugin's servers, so to share a
-folder with Codex through the Bridge, name it once:
-`npx --yes maplith@1.2.0 setup codex --dir <folder>`.
+**Maplith Bridge in your coding agent** is a separate step, for sharing a
+local folder of data files with it, read-only. In Claude Code, add the
+second plugin of the same marketplace and name the folder with the
+`MAPLITH_BRIDGE_DIR` environment variable before you start Claude Code:
+
+```text
+/plugin install maplith-bridge@maplith
+```
+
+In Codex, name the folder once:
+`npx --yes maplith@1.3.0 setup codex --dir <folder>`.
 
 Everything here is Apache-2.0.
 
@@ -84,8 +93,8 @@ how your systems fit together.
 You need Node.js 24 or newer.
 
 ```sh
-npx --yes maplith@1.2.0 bridge rotate-token
-npx --yes maplith@1.2.0 bridge serve --dir ./exports
+npx --yes maplith@1.3.0 bridge rotate-token
+npx --yes maplith@1.3.0 bridge serve --dir ./exports
 ```
 
 The first command writes a random token to `maplith-bridge.token`, readable
@@ -102,7 +111,7 @@ To fill the folder from PostgreSQL, under a read-only role:
 
 ```sh
 PGHOST=db.example.com PGDATABASE=shop PGUSER=bridge_reader \
-  npx --yes maplith@1.2.0 bridge extract postgres --out ./exports --check
+  npx --yes maplith@1.3.0 bridge extract postgres --out ./exports --check
 ```
 
 `--check` verifies the role and writes nothing. Run it again without `--check`
@@ -191,11 +200,11 @@ digest of it must match the file from GitHub: the two `sha512-` lines below
 are equal.
 
 ```sh
-sha256sum -c maplith-1.2.0.tgz.sha256
-echo "sha512-$(openssl dgst -sha512 -binary maplith-1.2.0.tgz | openssl base64 -A)"
-npm view maplith@1.2.0 dist.integrity
-gh attestation verify maplith-1.2.0.tgz --repo Maplith/agents \
-  --bundle maplith-1.2.0.tgz.sigstore.json
+sha256sum -c maplith-1.3.0.tgz.sha256
+echo "sha512-$(openssl dgst -sha512 -binary maplith-1.3.0.tgz | openssl base64 -A)"
+npm view maplith@1.3.0 dist.integrity
+gh attestation verify maplith-1.3.0.tgz --repo Maplith/agents \
+  --bundle maplith-1.3.0.tgz.sigstore.json
 ```
 
 After installing from npm, `npm audit signatures` checks the registry
@@ -222,16 +231,16 @@ An agent that starts its MCP servers as local commands, such as Claude Code,
 can start the Bridge itself:
 
 ```sh
-npx -y maplith@1.2.0 bridge stdio --dir ./exports
+npx -y maplith@1.3.0 bridge stdio --dir ./exports
 ```
 
 `stdio` serves the folder to that one agent over its stdin and stdout: the
 same server as `serve`, on `127.0.0.1` only, behind a token that lives only
 in its process. There is no token file and nothing to type. The folder comes
 from `--dir` or `EXPORT_DIR`; without one it serves an empty folder and says
-how to name one. The Maplith plugin starts it this way: in Claude Code with
-the folder from `MAPLITH_BRIDGE_DIR`, in Codex with the folder `setup codex
---dir` names. The older command `maplith-bridge` still works, as
+how to name one. In Claude Code the `maplith-bridge` plugin starts it this
+way, with the folder from `MAPLITH_BRIDGE_DIR`; in Codex, `setup codex
+--dir` adds it with the folder it names. The older command `maplith-bridge` still works, as
 `maplith bridge`. To share a folder with Maplith or with
 an agent on another machine, use `serve`.
 
