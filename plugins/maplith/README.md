@@ -18,8 +18,8 @@ Invited? Sign in with the address the invite went to.
 With Node.js 24 or newer:
 
 ```sh
-npx --yes maplith@1.3.0 setup claude
-npx --yes maplith@1.3.0 setup codex
+npx --yes maplith@1.3.1 setup claude
+npx --yes maplith@1.3.1 setup codex
 ```
 
 It runs your agent's own commands, shown below, and writes no key anywhere.
@@ -62,18 +62,9 @@ That is all of it: no local server, no hook and no script.
 ## Maplith Bridge is a separate plugin
 
 Maplith Bridge shares one local folder of data files with your agent,
-read-only. It runs on your computer, so it is not part of this plugin; this
-plugin works in full without it. To add it in Claude Code, from the same
-marketplace:
-
-```text
-/plugin install maplith-bridge@maplith
-```
-
-and name the folder with the `MAPLITH_BRIDGE_DIR` environment variable before
-you start Claude Code. In Codex, name the folder once with
-`npx --yes maplith@1.3.0 setup codex --dir <folder>`. More in
-[`plugins/maplith-bridge`](https://github.com/Maplith/agents/tree/main/plugins/maplith-bridge).
+read-only. It runs on your computer, so it is its own plugin in this
+marketplace, `maplith-bridge`, and not part of this one; this plugin works in
+full without it.
 
 ## Wake-ups
 
