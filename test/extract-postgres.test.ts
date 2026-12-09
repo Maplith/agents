@@ -566,6 +566,7 @@ describe('the schema file', () => {
   it('reads the history check from the catalog it kept: what tells the history went back, and what does not', () => {
     const col = (attnum: number, name: string, xmin: string) => ({ name, attnum, type: 'text', not_null: false, null_frac: null, n_distinct: null, xmin });
     const table = (xmin: string, natts: number, columns: ReturnType<typeof col>[], name = 'orders'): CatalogTable => ({
+      row_security: 'none',
       schema: 'shop', name, relid: 16400, xmin, natts, kind: 'table', file: 'shop/orders.csv', estimated_rows: null, rows_written: 0, cut: null,
       order: { by: 'all columns', columns: [] }, columns, primary_key: null, unique: [], foreign_keys: [],
     });
@@ -708,6 +709,116 @@ describe('determinism', () => {
     } finally {
       await db.exec('DROP TABLE shop.wide');
     }
+  });
+});
+
+describe('row security', () => {
+  const setup = `
+    CREATE ROLE rls_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+    CREATE ROLE rls_group NOLOGIN;
+    GRANT rls_group TO rls_reader;
+    CREATE SCHEMA rls;
+    CREATE TABLE rls.plain (id int PRIMARY KEY, v text);
+    CREATE TABLE rls.hidden_b (id int PRIMARY KEY, v text);
+    CREATE TABLE rls.hidden_a (id int PRIMARY KEY, v text);
+    CREATE TABLE rls.partial_group (id int PRIMARY KEY, v text);
+    CREATE TABLE rls.partial_public (id int PRIMARY KEY, v text);
+    CREATE TABLE rls.other_role (id int PRIMARY KEY, v text);
+    CREATE TABLE rls.restrictive_only (id int PRIMARY KEY, v text);
+    CREATE TABLE rls.insert_only (id int PRIMARY KEY, v text);
+    CREATE ROLE rls_noinherit LOGIN NOINHERIT;
+    GRANT rls_group TO rls_noinherit;
+    GRANT USAGE ON SCHEMA rls TO rls_noinherit;
+    CREATE TABLE rls.noinherit (id int PRIMARY KEY);
+    CREATE TABLE rls.both (id int PRIMARY KEY);
+    CREATE TABLE rls.parted (id int, v text) PARTITION BY RANGE (id);
+    CREATE TABLE rls.parted_1 PARTITION OF rls.parted FOR VALUES FROM (0) TO (100);
+    ALTER TABLE rls.noinherit ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE rls.both ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE rls.parted ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY p ON rls.noinherit FOR SELECT TO rls_group USING (true);
+    CREATE POLICY p ON rls.both FOR SELECT TO rls_reader USING (true);
+    CREATE POLICY r ON rls.both AS RESTRICTIVE FOR SELECT TO rls_reader USING (id < 5);
+    GRANT SELECT ON rls.noinherit TO rls_noinherit;
+    INSERT INTO rls.hidden_a VALUES (1, 'cellvalue-rls');
+    ALTER TABLE rls.hidden_a ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE rls.hidden_b ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE rls.partial_group ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE rls.partial_public ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE rls.other_role ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE rls.restrictive_only ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE rls.insert_only ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY p ON rls.partial_group FOR SELECT TO rls_group USING (id < 10);
+    CREATE POLICY p ON rls.partial_public USING (true);
+    CREATE POLICY p ON rls.other_role FOR SELECT TO maplith_export USING (true);
+    CREATE POLICY p ON rls.restrictive_only AS RESTRICTIVE FOR SELECT TO rls_reader USING (true);
+    CREATE POLICY p ON rls.insert_only FOR INSERT TO rls_reader WITH CHECK (true);
+    GRANT USAGE ON SCHEMA rls TO rls_reader;
+    GRANT SELECT ON ALL TABLES IN SCHEMA rls TO rls_reader;
+  `;
+  beforeAll(async () => {
+    await db.exec(setup);
+  });
+
+  it('says which tables the role cannot pass (no policy) and which may come out partial (a policy applies), by name, in order', async () => {
+    const out = tmp();
+    const { catalog, lines } = await runAs('rls_reader', { out });
+    const flag = Object.fromEntries(catalog.tables.map((t) => [`${t.schema}.${t.name}`, t.row_security]));
+    expect(flag).toEqual({
+      'rls.hidden_a': 'blocked',
+      'rls.hidden_b': 'blocked',
+      'rls.both': 'policy',
+      'rls.insert_only': 'blocked',
+      'rls.other_role': 'blocked',
+      'rls.noinherit': 'policy',
+      'rls.parted': 'blocked',
+      'rls.partial_group': 'policy',
+      'rls.partial_public': 'policy',
+      'rls.plain': 'none',
+      'rls.restrictive_only': 'blocked',
+    });
+    const said = lines.filter((l) => l.startsWith('row security:'));
+    expect(said).toEqual([
+      'row security: 6 tables have row security that hides their rows from this role, so they may come out empty: rls.hidden_a, rls.hidden_b, rls.insert_only, rls.other_role, rls.parted, rls.restrictive_only. Add a permissive policy that lets this role read the rows: CREATE POLICY … ON <table> FOR SELECT TO rls_reader USING (…).',
+      'row security: 4 tables have row security with a policy that applies to this role, so they may come out partial: rls.both, rls.noinherit, rls.partial_group, rls.partial_public. Check that the policy lets the role see every row.',
+    ]);
+    // The blocked table did come out empty, and the lines carry no value.
+    expect(readFileSync(join(out, 'rls', 'hidden_a.csv'), 'utf8')).toBe('id,v\n');
+    expect(lines.join('\n')).not.toMatch(/cellvalue/i);
+    // The served schema file does not carry the flag.
+    expect(readFileSync(join(out, 'rls', 'maplith-schema.json'), 'utf8')).not.toMatch(/row_security/);
+    expect(readCatalog(out).tables.find((t) => t.name === 'hidden_a')?.row_security).toBe('blocked');
+  });
+
+  it('says nothing where no table has row security, and states the same flags and CSVs twice', async () => {
+    const { lines, catalog } = await runAs('maplith_export', { out: tmp() });
+    expect(lines.filter((l) => l.startsWith('row security:'))).toEqual([]);
+    expect(catalog.tables.every((t) => t.row_security === 'none')).toBe(true);
+    const a = tmp();
+    const b = tmp();
+    await runAs('rls_reader', { out: a });
+    await runAs('rls_reader', { out: b });
+    const flags = (d: string) => readCatalog(d).tables.map((t) => [t.name, t.row_security]);
+    expect(flags(a)).toEqual(flags(b));
+    expect(Object.entries(snapshot(a)).filter(([f]) => f.endsWith('.csv'))).toEqual(Object.entries(snapshot(b)).filter(([f]) => f.endsWith('.csv')));
+  });
+
+  it('does not count a policy of a group the role is a member of but does not inherit (NOINHERIT): the table reads 0 rows', async () => {
+    await db.exec("INSERT INTO rls.noinherit VALUES (1)");
+    const { catalog, lines } = await runAs('rls_noinherit', { out: tmp() });
+    expect(catalog.tables.find((t) => t.name === 'noinherit')?.row_security).toBe('blocked');
+    expect(lines.filter((l) => l.startsWith('row security:'))[0]).toContain('rls.noinherit');
+    await db.exec('SET SESSION AUTHORIZATION rls_noinherit');
+    try {
+      expect(Number((await query('SELECT count(*)::int AS n FROM rls.noinherit'))[0].n)).toBe(0);
+    } finally {
+      await db.exec('SET SESSION AUTHORIZATION postgres; RESET ALL;');
+    }
+  });
+
+  it('warns in a check-only run too', async () => {
+    const { lines } = await runAs('rls_reader', { out: tmp(), checkOnly: true });
+    expect(lines.filter((l) => l.startsWith('row security:'))).toHaveLength(2);
   });
 });
 

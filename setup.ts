@@ -18,9 +18,11 @@ import { resolve } from 'node:path';
  *            codex mcp login maplith      (unless --no-login)
  *
  *  The plugin brings the Maplith MCP server (HTTP, signed in with OAuth:
- *  nothing is pasted), Maplith Bridge over stdio, and the `maplith` skill,
- *  all from the one plugin in Maplith/agents. Each command can run again: an
- *  existing marketplace or plugin is left as it is.
+ *  nothing is pasted) and the `maplith` skill; it starts nothing on the
+ *  person's computer. Maplith Bridge over stdio is separate: in Claude Code
+ *  the plugin `maplith-bridge` of the same marketplace (BRIDGE_PLUGIN), which
+ *  a person adds themselves; in Codex the server `--dir` writes. Each command
+ *  can run again: an existing marketplace or plugin is left as it is.
  *
  *  Loaded only by the setup command, so `bridge serve` and `bridge stdio`
  *  never load node:child_process. */
@@ -36,8 +38,14 @@ export type Run = (command: string, args: readonly string[]) => Promise<number |
 
 export const MARKETPLACE = 'Maplith/agents';
 export const PLUGIN = 'maplith@maplith';
+/** Maplith Bridge for Claude Code: a second plugin of the same marketplace,
+ *  which starts `bridge stdio` with the folder from MAPLITH_BRIDGE_DIR. */
+export const BRIDGE_PLUGIN = 'maplith-bridge@maplith';
 export const SERVER = 'maplith';
-export const NO_ACCOUNT = 'No account? You create one in the browser window that opens, and come straight back.';
+/** Printed before the browser opens. The second sentence is for a person a
+ *  workspace admin invited: signing in under another address does not open
+ *  the workspace they were invited to. */
+export const NO_ACCOUNT = 'No account? You create one in the browser window that opens, and come straight back. Invited? Sign in with the address the invite went to.';
 
 class SetupUsage extends Error {}
 
@@ -46,9 +54,8 @@ export function setupHelp(prog: string): string {
 
 Sets Maplith up in your coding agent with the agent's own commands: the
 Maplith plugin from ${MARKETPLACE}, which brings the Maplith MCP server
-(you sign in in your browser; nothing is pasted, no key is written),
-Maplith Bridge for a local folder of data files, and the maplith skill.
-Running it again changes nothing that is already set up.
+(you sign in in your browser; nothing is pasted, no key is written) and
+the maplith skill. Running it again changes nothing that is already set up.
 
   claude    Claude Code. Then run /mcp in Claude Code, choose maplith and
             Authenticate.
@@ -56,7 +63,9 @@ Running it again changes nothing that is already set up.
 
 Options:
   --dir <folder>   Codex: the folder Maplith Bridge shares with Codex,
-                   read-only. Claude Code reads it from MAPLITH_BRIDGE_DIR.
+                   read-only. In Claude Code, add the Bridge yourself with
+                   "claude plugin install ${BRIDGE_PLUGIN}"; it reads the
+                   folder from MAPLITH_BRIDGE_DIR.
   --no-login       Codex: skip the sign-in; run "codex mcp login ${SERVER}" later.
   --print          Print the commands instead of running them.
 
@@ -76,9 +85,9 @@ export function setupSteps(target: 'claude' | 'codex', opts: { version: string; 
     ['codex', ['plugin', 'add', PLUGIN]],
   ];
   // Codex starts a plugin's servers with a filtered environment and does not
-  // expand ${…} in a plugin's env, so the plugin's Bridge cannot see
-  // MAPLITH_BRIDGE_DIR there. A server of the same name in the person's own
-  // configuration takes its place, with the folder written out.
+  // expand ${…} in a plugin's env, so the Bridge plugin could not see
+  // MAPLITH_BRIDGE_DIR there. The Bridge is a server in the person's own
+  // configuration instead, with the folder written out.
   if (opts.dir !== undefined) {
     steps.push(['codex', ['mcp', 'add', 'maplith-bridge', '--env', `EXPORT_DIR=${opts.dir}`, '--', 'npx', '-y', `maplith@${opts.version}`, 'bridge', 'stdio']]);
   }
@@ -141,7 +150,7 @@ export async function runSetup(
       }
       if (!isDir) throw new SetupUsage(`The folder ${dir} does not exist.`);
       if (target === 'claude') {
-        throw new SetupUsage(`Claude Code reads the folder from MAPLITH_BRIDGE_DIR: set MAPLITH_BRIDGE_DIR=${dir} before you start Claude Code, and run ${opts.prog} setup claude without --dir.`);
+        throw new SetupUsage(`In Claude Code, Maplith Bridge is its own plugin and reads the folder from MAPLITH_BRIDGE_DIR: run ${opts.prog} setup claude without --dir, then "claude plugin install ${BRIDGE_PLUGIN}", and set MAPLITH_BRIDGE_DIR=${dir} before you start Claude Code.`);
       }
     }
     const steps = setupSteps(target, { version: opts.version, dir, login });

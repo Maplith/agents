@@ -8,10 +8,21 @@ For a security problem, do not open an issue: follow [SECURITY.md](SECURITY.md).
 
 - **Maplith Bridge**: the repository root (`bridge.ts`, `serve.ts`,
   `stdio.ts`, `extract-postgres.ts`, `glama-stdio.ts`, `test/`).
-- **The plugin for Claude Code and Codex**: `.claude-plugin/marketplace.json` and
-  `plugins/maplith/`. After a change to the skill, rebuild its zip with
-  `node plugins/maplith/scripts/build-skill-zip.mjs`, and check the plugin
-  with `claude plugin validate plugins/maplith`.
+- **The plugins for Claude Code and Codex**: `.claude-plugin/marketplace.json`,
+  `plugins/maplith/` (Maplith's MCP server and the skill) and
+  `plugins/maplith-bridge/` (Maplith Bridge as a local MCP server).
+  `plugins/maplith` is the one listed in plugin directories, so it holds a
+  server at a public address and nothing that runs on a person's computer:
+  no local server, no hook, no script, no `network` field, and its icon at
+  `.claude-plugin/icon.png`. What starts a program belongs in
+  `plugins/maplith-bridge`, whose version is the package's. After a change,
+  check both with `claude plugin validate --strict plugins/maplith` and
+  `claude plugin validate --strict plugins/maplith-bridge`, and raise the
+  changed plugin's version in its `plugin.json` and the marketplace. The skill's zip is built for each
+  release (`node scripts/build-skill-zip.mjs`); it is not kept in the
+  repository. A change to `SKILL.md` therefore goes out with a package
+  release: until the next `v*` tag, the zip people download from the latest
+  release still holds the skill of the release before.
 - **Maplith Wake**: `wake-relay/`, with `render.yaml` at the root because
   Render reads it there. It has no dependencies: `cd wake-relay && npm test`.
 

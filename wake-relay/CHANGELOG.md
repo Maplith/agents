@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- One session per signal, if you choose it: with
+  `managed_agents.session_per_signal_kinds`, a later wake-up for the same
+  signal of a listed kind becomes a new turn of the session the first one
+  started, with its cost limit raised by one session's worth. Unset, nothing
+  changes.
 - When the relay starts it logs one more line: that it is open source, made by
   Maplith, with a link to the page about it. Nothing is asked and nothing is
   sent.

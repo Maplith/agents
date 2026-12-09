@@ -110,11 +110,15 @@ describe('when something goes wrong', () => {
     }
   });
 
-  it('tells a Claude Code user to name the folder with MAPLITH_BRIDGE_DIR instead of --dir', async () => {
+  it('tells a Claude Code user to add the Bridge plugin and name the folder with MAPLITH_BRIDGE_DIR instead of --dir', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'setup-dir-'));
-    const r = await setup(['claude', '--dir', dir], agent().run);
+    const a = agent();
+    const r = await setup(['claude', '--dir', dir], a.run);
     expect(r.code).toBe(2);
+    expect(a.calls).toEqual([]);
     expect(r.err.join('\n')).toContain(`MAPLITH_BRIDGE_DIR=${dir}`);
+    // The Bridge is a second plugin of the same marketplace; setup adds only the first.
+    expect(r.err.join('\n')).toContain('claude plugin install maplith-bridge@maplith');
   });
 });
 
@@ -156,5 +160,11 @@ describe('an EXPORT_DIR an agent did not expand', () => {
   it('reads as no folder, as Codex passes a plugin env', () => {
     for (const v of ['${MAPLITH_BRIDGE_DIR:-}', '${MAPLITH_BRIDGE_DIR}', ' ${X:-/tmp} ', '${X-}']) expect(unexpanded(v), v).toBe(true);
     for (const v of [undefined, '', '/srv/exports', './$HOME', 'data${X}', '${1BAD}', '$X']) expect(unexpanded(v), String(v)).toBe(false);
+  });
+});
+
+describe('the invited person', () => {
+  it('the line the command prints tells an invited person which address to sign in with', () => {
+    expect(NO_ACCOUNT).toContain('Invited? Sign in with the address the invite went to.');
   });
 });
