@@ -1,6 +1,6 @@
 {
   "name": "maplith-bridge",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Maplith Bridge for Claude Code: shares one local folder of data files with your agent, read-only, as a local MCP server. An add-on to the maplith plugin, which holds the map and the skill.",
   "author": {
     "name": "Maplith",
@@ -22,7 +22,7 @@
     "maplith-bridge": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "maplith@1.3.0", "bridge", "stdio"],
+      "args": ["-y", "maplith@1.3.1", "bridge", "stdio"],
       "env": {
         "EXPORT_DIR": "${MAPLITH_BRIDGE_DIR:-}"
       }

@@ -6,6 +6,19 @@ follows [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-09
+
+### Changed
+
+- The skill (plugin `maplith` 0.4.1): before a workspace's first map, the
+  overview's first page says how to build one, and its `page: 2` gives the
+  whole guide: what one upload holds and how much of today's scan allowance
+  a build uses. The release's `maplith-skill.zip` carries this skill. The
+  Bridge itself is unchanged; the `maplith-bridge` plugin is 1.3.1 because
+  it starts this version.
+- The `maplith` plugin's README and skill name Maplith Bridge's own plugin,
+  `maplith-bridge`, and leave how to set it up to that plugin's README.
+
 ## [1.3.0] - 2026-12-09
 
 ### Added

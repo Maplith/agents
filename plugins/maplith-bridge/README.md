@@ -24,7 +24,7 @@ Without a folder the Bridge serves an empty one and says how to name one.
 
 In OpenAI Codex, do not install this plugin: Codex does not pass your
 environment to a plugin's servers. Name the folder once instead, with
-`npx --yes maplith@1.3.0 setup codex --dir <folder>`.
+`npx --yes maplith@1.3.1 setup codex --dir <folder>`.
 
 ## What it runs
 
@@ -32,7 +32,7 @@ When Claude Code starts, it starts the `maplith-bridge` server with this
 command, which is all the plugin holds:
 
 ```sh
-npx -y maplith@1.3.0 bridge stdio
+npx -y maplith@1.3.1 bridge stdio
 ```
 
 - It needs Node.js 24 or newer.
